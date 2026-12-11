@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+  <meta name="theme-color" content="#101225">
+  <title>Starfall — Neon Skies</title>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&family=Outfit:wght@400;500;600;700;800&display=swap');
+    :root{color-scheme:dark;--ink:#f7f5ff;--muted:#a8a6c4;--pink:#ff73bd;--cyan:#73e8ff;--panel:rgba(14,16,39,.78)}
+    *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#090b18;color:var(--ink);font-family:Outfit,system-ui,sans-serif;touch-action:none}
+    body{display:grid;place-items:center;background:radial-gradient(ellipse at 50% 110%,#39204d 0%,#17172e 39%,#090b18 78%)}
+    #game{position:relative;width:min(100vw,calc(100vh * 1.6));height:min(100vh,calc(100vw / 1.6));aspect-ratio:8/5;overflow:hidden;border:1px solid rgba(180,173,255,.24);border-radius:16px;box-shadow:0 20px 90px #050611b8,0 0 55px #ff73bd18;background:#101329}
+    canvas{display:block;width:100%;height:100%}.hud{position:absolute;inset:0 0 auto;z-index:2;display:flex;justify-content:space-between;align-items:flex-start;padding:clamp(12px,2.4vw,25px);pointer-events:none;text-shadow:0 2px 12px #080918}
+    .brand{font-size:clamp(11px,1.3vw,16px);font-weight:800;letter-spacing:.18em;color:#fff}.brand span{color:var(--pink)}.stats{display:flex;gap:clamp(12px,3vw,36px);font:500 clamp(9px,1vw,12px) 'DM Mono',monospace;text-transform:uppercase;letter-spacing:.1em;color:var(--muted);text-align:right}.stat b{display:block;margin-top:3px;color:#fff;font-size:clamp(12px,1.45vw,18px);font-weight:500;letter-spacing:.04em}.hearts{color:var(--pink)!important;letter-spacing:.18em}
+    .overlay{position:absolute;inset:0;z-index:3;display:grid;place-items:center;padding:24px;background:linear-gradient(180deg,rgba(8,9,23,.18),rgba(8,9,23,.55));transition:opacity .25s}.overlay.hidden{opacity:0;pointer-events:none}.card{width:min(440px,90%);padding:clamp(24px,5vw,46px);text-align:center;border:1px solid #ffffff20;border-radius:20px;background:linear-gradient(145deg,#191a36eF,#101225eF);box-shadow:0 18px 70px #080918aa;backdrop-filter:blur(14px)}
+    .eyebrow{font:500 10px 'DM Mono',monospace;letter-spacing:.28em;color:var(--cyan);text-transform:uppercase}.card h1{margin:12px 0 8px;font-size:clamp(32px,6vw,57px);line-height:.98;letter-spacing:-.055em}.card h1 em{font-style:normal;color:var(--pink)}.card p{margin:14px auto 22px;max-width:320px;color:#c0bed4;font-size:clamp(13px,1.6vw,15px);line-height:1.55}.button{border:0;border-radius:999px;padding:13px 28px;background:linear-gradient(100deg,#ff73bd,#ff9a9e);color:#241123;font:700 13px Outfit,sans-serif;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;box-shadow:0 7px 25px #ff73bd55;transition:transform .15s,filter .15s}.button:hover{transform:translateY(-2px);filter:brightness(1.08)}.hint{margin-top:16px!important;margin-bottom:0!important;font:10px 'DM Mono',monospace!important;letter-spacing:.08em;color:#8887a7!important}
+    .bottom{position:absolute;inset:auto 0 0;z-index:2;display:flex;justify-content:space-between;padding:0 clamp(12px,2.4vw,25px) clamp(10px,1.8vw,18px);font:9px 'DM Mono',monospace;letter-spacing:.08em;color:#a8a6c477;pointer-events:none}.mobile-help{display:none}
+    @media(max-width:650px){#game{border-radius:0;border:0;width:100vw;height:100dvh;aspect-ratio:auto}.bottom{font-size:8px}.mobile-help{display:block}.desktop-help{display:none}.card{padding:27px 22px}}
+  </style>
+</head>
+<body>
+  <main id="game" aria-label="Starfall arcade shooter">
+    <canvas id="screen" aria-label="Game play area"></canvas>
+    <header class="hud"><div class="brand">STARFALL<span> / </span>NEON SKIES</div><div class="stats"><div class="stat">Score<b id="score">000000</b></div><div class="stat">Best<b id="best">000000</b></div><div class="stat">Hull<b id="lives" class="hearts">♥ ♥ ♥</b></div></div></header>
+    <div class="bottom"><span class="desktop-help">MOVE WASD / ARROWS &nbsp;·&nbsp; FIRE SPACE</span><span class="mobile-help">DRAG TO MOVE · AUTO-FIRE</span><span>SECTOR <b id="sector">01</b></span></div>
+    <section class="overlay" id="overlay"><div class="card"><div class="eyebrow" id="eyebrow">A tiny arcade adventure</div><h1 id="title">NEON<br><em>SKIES</em></h1><p id="message">Take to the stars, dodge the voidlings, and light up the night. Your next high score is waiting.</p><button class="button" id="start">Launch mission</button><p class="hint">WASD / ARROWS TO MOVE · SPACE TO FIRE</p></div></section>
+  </main>
+<script>
+(()=>{'use strict';
+const canvas=document.querySelector('#screen'),ctx=canvas.getContext('2d'),overlay=document.querySelector('#overlay'),startBtn=document.querySelector('#start');
+const scoreEl=document.querySelector('#score'),bestEl=document.querySelector('#best'),livesEl=document.querySelector('#lives'),sectorEl=document.querySelector('#sector'),titleEl=document.querySelector('#title'),messageEl=document.querySelector('#message'),eyebrowEl=document.querySelector('#eyebrow');
+let W=800,H=500,dpr=1,last=0,elapsed=0,score=0,lives=3,sector=1,running=false,gameOver=false,fireCooldown=0,spawnTimer=0,shake=0;
+let player,bullets=[],foes=[],sparks=[],stars=[],keys={},pointer=null;
+let best=Number(localStorage.getItem('starfall-best')||0);bestEl.textContent=String(best).padStart(6,'0');
+function resize(){const r=canvas.getBoundingClientRect();dpr=Math.min(devicePixelRatio||1,2);canvas.width=Math.max(1,Math.round(r.width*dpr));canvas.height=Math.max(1,Math.round(r.height*dpr));W=r.width;H=r.height;ctx.setTransform(dpr,0,0,dpr,0,0);if(player){player.x=Math.min(W-24,Math.max(24,player.x));player.y=Math.min(H-30,Math.max(60,player.y))}if(!stars.length)stars=Array.from({length:110},()=>({x:Math.random()*W,y:Math.random()*H,z:.25+Math.random()*.95,r:.5+Math.random()*1.3}))}
+new ResizeObserver(resize).observe(canvas);resize();
+const rand=(a,b)=>a+Math.random()*(b-a),clamp=(n,a,b)=>Math.max(a,Math.min(b,n));
+function reset(){score=0;lives=3;sector=1;elapsed=0;fireCooldown=0;spawnTimer=.45;bullets=[];foes=[];sparks=[];shake=0;player={x:W/2,y:H*.78,r:13,speed:285,invuln:1.4};updateHud()}
+function updateHud(){scoreEl.textContent=String(score).padStart(6,'0');livesEl.textContent=Array.from({length:3},(_,i)=>i<lives?'♥':'♡').join(' ');sectorEl.textContent=String(sector).padStart(2,'0');if(score>best){best=score;bestEl.textContent=String(best).padStart(6,'0');localStorage.setItem('starfall-best',best)}}
+function showOverlay(kind){overlay.classList.remove('hidden');if(kind==='over'){eyebrowEl.textContent='Mission complete';titleEl.innerHTML='NICE<br><em>FLIGHT</em>';messageEl.textContent=`You scored ${String(score).padStart(6,'0')} points. The stars will be here when you're ready for another run.`;startBtn.textContent='Play again'}else{eyebrowEl.textContent='A tiny arcade adventure';titleEl.innerHTML='NEON<br><em>SKIES</em>';messageEl.textContent='Take to the stars, dodge the voidlings, and light up the night. Your next high score is waiting.';startBtn.textContent='Launch mission'}}
+function start(){reset();running=true;gameOver=false;overlay.classList.add('hidden');last=performance.now();requestAnimationFrame(loop)}
+startBtn.addEventListener('click',start);
+addEventListener('keydown',e=>{if(['ArrowUp','ArrowDown','ArrowLeft','ArrowRight',' ','w','a','s','d','W','A','S','D'].includes(e.key))e.preventDefault();keys[e.key.toLowerCase()]=true;if(e.key===' '&& !running)start()});addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+function point(e){const r=canvas.getBoundingClientRect();return{x:e.clientX-r.left,y:e.clientY-r.top}}
+canvas.addEventListener('pointerdown',e=>{pointer=point(e);canvas.setPointerCapture?.(e.pointerId)});canvas.addEventListener('pointermove',e=>{if(pointer)pointer=point(e)});canvas.addEventListener('pointerup',()=>pointer=null);canvas.addEventListener('pointercancel',()=>pointer=null);
+function burst(x,y,color,n=12){for(let i=0;i<n;i++){const a=rand(0,Math.PI*2),speed=rand(35,190);sparks.push({x,y,vx:Math.cos(a)*speed,vy:Math.sin(a)*speed,r:rand(1,3.8),life:rand(.28,.75),max:.75,color})}}
+function spawn(){const tough=sector>=3&&Math.random()<.22;const r=tough?19:rand(12,16);foes.push({x:rand(r+5,W-r-5),y:-r-5,r,hp:tough?3:1,maxhp:tough?3:1,speed:rand(68,104)+sector*5,wave:rand(0,6.28),phase:rand(0,6.28),tough,fire:rand(1.5,4)})}
+function shoot(){bullets.push({x:player.x-6,y:player.y-15,vy:-490,r:3.5,enemy:false});bullets.push({x:player.x+6,y:player.y-15,vy:-490,r:3.5,enemy:false});fireCooldown=.17}
+function update(dt){elapsed+=dt;fireCooldown-=dt;spawnTimer-=dt;shake=Math.max(0,shake-dt*20);if(spawnTimer<=0){spawn();spawnTimer=Math.max(.31,1.05-sector*.055)*rand(.72,1.25)}
+ let dx=(keys.d||keys.arrowright?1:0)-(keys.a||keys.arrowleft?1:0),dy=(keys.s||keys.arrowdown?1:0)-(keys.w||keys.arrowup?1:0);if(pointer){const vx=pointer.x-player.x,vy=pointer.y-player.y;dx=clamp(vx/60,-1,1);dy=clamp(vy/60,-1,1)}const m=Math.hypot(dx,dy)||1;player.x=clamp(player.x+dx/m*player.speed*dt,22,W-22);player.y=clamp(player.y+dy/m*player.speed*dt,50,H-27);if((keys[' ']||pointer)&&fireCooldown<=0)shoot();player.invuln=Math.max(0,player.invuln-dt);
+ for(const b of bullets){b.y+=b.vy*dt}bullets=bullets.filter(b=>b.y>-20&&b.y<H+20);
+ for(const f of foes){f.y+=f.speed*dt;f.x+=Math.sin(elapsed*1.25+f.phase)*f.wave*dt;f.fire-=dt;if(f.fire<=0&&f.y>0&&f.y<H*.7){bullets.push({x:f.x,y:f.y+f.r,vy:rand(140,195)+sector*4,r:4,enemy:true});f.fire=rand(2.2,4.2)}}
+ for(let i=foes.length-1;i>=0;i--){const f=foes[i];if(f.y>H+30){foes.splice(i,1);continue}for(let j=bullets.length-1;j>=0;j--){const b=bullets[j];if(b.enemy)continue;if(Math.hypot(f.x-b.x,f.y-b.y)<f.r+b.r){bullets.splice(j,1);f.hp--;burst(b.x,b.y,'#73e8ff',4);if(f.hp<=0){score+=f.tough?250:100;burst(f.x,f.y,f.tough?'#bca2ff':'#ff73bd',f.tough?24:15);foes.splice(i,1);updateHud()}break}}
+  if(player.invuln<=0&&Math.hypot(f.x-player.x,f.y-player.y)<f.r+player.r){foes.splice(i,1);damage()}}
+ for(let i=bullets.length-1;i>=0;i--){const b=bullets[i];if(!b.enemy||player.invuln>0)continue;if(Math.hypot(b.x-player.x,b.y-player.y)<player.r+b.r){bullets.splice(i,1);damage()}}
+ for(const p of sparks){p.x+=p.vx*dt;p.y+=p.vy*dt;p.vx*=Math.pow(.08,dt);p.vy*=Math.pow(.08,dt);p.life-=dt}sparks=sparks.filter(p=>p.life>0);if(score>=sector*1200){sector++;updateHud()}
+}
+function damage(){lives--;player.invuln=1.45;shake=8;burst(player.x,player.y,'#ff73bd',22);updateHud();if(lives<=0){running=false;gameOver=true;showOverlay('over')}}
+function drawShip(x,y){ctx.save();ctx.translate(x,y);ctx.shadowBlur=20;ctx.shadowColor='#ff73bd';ctx.fillStyle='#ff84c6';ctx.beginPath();ctx.moveTo(0,-18);ctx.quadraticCurveTo(3,-10,12,-4);ctx.lineTo(9,8);ctx.lineTo(3,5);ctx.lineTo(0,13);ctx.lineTo(-3,5);ctx.lineTo(-9,8);ctx.lineTo(-12,-4);ctx.quadraticCurveTo(-3,-10,0,-18);ctx.fill();ctx.shadowBlur=8;ctx.fillStyle='#e7faff';ctx.beginPath();ctx.ellipse(0,-4,3.2,6,0,0,Math.PI*2);ctx.fill();ctx.fillStyle='#73e8ff';ctx.beginPath();ctx.moveTo(-4,8);ctx.lineTo(0,rand(14,23));ctx.lineTo(4,8);ctx.closePath();ctx.fill();ctx.restore()}
+function drawFoe(f){ctx.save();ctx.translate(f.x,f.y);ctx.rotate(Math.sin(elapsed*2+f.phase)*.12);ctx.shadowBlur=16;ctx.shadowColor=f.tough?'#bca2ff':'#ff73bd';ctx.fillStyle=f.tough?'#9276dc':'#e9599e';ctx.beginPath();ctx.moveTo(0,f.r);ctx.lineTo(-f.r*.88,-f.r*.45);ctx.lineTo(-f.r*.28,-f.r*.23);ctx.lineTo(0,-f.r);ctx.lineTo(f.r*.28,-f.r*.23);ctx.lineTo(f.r*.88,-f.r*.45);ctx.closePath();ctx.fill();ctx.fillStyle='#fff0fb';ctx.beginPath();ctx.arc(-4,-2,2,0,7);ctx.arc(4,-2,2,0,7);ctx.fill();ctx.restore();if(f.tough){ctx.fillStyle='#ffffff33';ctx.fillRect(f.x-13,f.y-f.r-8,26,3);ctx.fillStyle='#d9b8ff';ctx.fillRect(f.x-13,f.y-f.r-8,26*f.hp/f.maxhp,3)}}
+function draw(dt){ctx.clearRect(0,0,W,H);const bg=ctx.createLinearGradient(0,0,0,H);bg.addColorStop(0,'#11142e');bg.addColorStop(1,'#211934');ctx.fillStyle=bg;ctx.fillRect(0,0,W,H);for(const s of stars){s.y+=s.z*(running?42:12)*dt;if(s.y>H){s.y=0;s.x=Math.random()*W}ctx.globalAlpha=.35+s.z*.6;ctx.fillStyle=s.z>.83?'#ffd4ec':'#d9e7ff';ctx.fillRect(s.x,s.y,s.r,s.r*(1+s.z*1.5))}ctx.globalAlpha=1;
+ const g=ctx.createRadialGradient(W*.5,H*.77,5,W*.5,H*.77,H*.68);g.addColorStop(0,'#ff73bd12');g.addColorStop(1,'#ff73bd00');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ ctx.save();if(shake)ctx.translate(rand(-shake,shake),rand(-shake,shake));for(const b of bullets){ctx.save();ctx.shadowBlur=12;ctx.shadowColor=b.enemy?'#ff8aa8':'#73e8ff';ctx.fillStyle=b.enemy?'#ff9bb2':'#aaf4ff';ctx.beginPath();ctx.ellipse(b.x,b.y,b.r,b.r*1.8,0,0,Math.PI*2);ctx.fill();ctx.restore()}for(const f of foes)drawFoe(f);for(const p of sparks){ctx.globalAlpha=Math.max(0,p.life/p.max);ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.r,0,Math.PI*2);ctx.fill()}ctx.globalAlpha=1;if(player&&running&&(player.invuln<=0||Math.floor(elapsed*14)%2===0))drawShip(player.x,player.y);ctx.restore()}
+function loop(now){if(!running)return;const dt=Math.min(.04,(now-last)/1000||0);last=now;update(dt);draw(dt);if(running)requestAnimationFrame(loop)}
+let previewLast=performance.now();function preview(now){if(running)return;const dt=Math.min(.05,(now-previewLast)/1000||0);previewLast=now;draw(dt);requestAnimationFrame(preview)}requestAnimationFrame(preview);
+})();
+</script>
+</body>
+</html>
